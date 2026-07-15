@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>AIギターラボ コード解析・箱譜トレーナー</title>
+<script src="https://unpkg.com/tone@14.8.49/build/Tone.js"></script>
+<style>
+:root{
+ --bg:#eef6ff;--panel:#fff;--ink:#102840;--muted:#617990;--border:#bfd3e5;
+ --blue:#0d6fbd;--blue2:#36a2f4;--red:#e54848;--yellow:#fff1a8;--yellow2:#ffc928;
+ --green:#2f9b65;--shadow:0 8px 26px rgba(31,84,128,.11)
+}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#fbfdff,var(--bg));color:var(--ink);
+font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Yu Gothic",Meiryo,sans-serif}
+.app{max-width:1180px;margin:auto;padding:16px 14px 48px}
+header{padding:4px 0 14px}.eyebrow{font-size:12px;letter-spacing:.18em;color:var(--blue);font-weight:800}
+h1{font-size:clamp(28px,5vw,50px);margin:8px 0;line-height:1.12}h1 span{color:var(--blue)}
+.sub{color:var(--muted);line-height:1.7;margin:0}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);padding:17px;margin-bottom:15px}
+.panel-title{font-size:12px;letter-spacing:.12em;color:var(--muted);font-weight:900;margin-bottom:12px}
+.controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.field label{display:block;font-size:12px;color:var(--muted);font-weight:800;margin-bottom:6px}
+input,select,button,textarea{font:inherit}
+input[type=text],input[type=number],select,textarea{width:100%;border:1px solid var(--border);border-radius:10px;background:#fff;color:var(--ink);padding:10px 11px;font-weight:700}
+input[type=file]{width:100%}
+textarea{min-height:90px;resize:vertical;line-height:1.6}
+.btn{border:1px solid var(--border);background:#f8fbff;color:var(--ink);border-radius:10px;padding:10px 14px;font-weight:850;cursor:pointer}
+.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}.btn.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.btn.danger{background:#c83d3d;color:#fff;border-color:#c83d3d}.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.player-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}
+.time{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:clamp(28px,5vw,46px);font-weight:900;color:var(--blue)}
+.transport{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
+.progress{width:100%;accent-color:var(--blue)}
+.big-status{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.status-card{border:1px solid var(--border);border-radius:12px;padding:12px;background:#fbfdff}
+.status-card small{display:block;color:var(--muted);font-weight:800;margin-bottom:5px}.status-card strong{font-size:clamp(24px,5vw,42px)}
+.chart-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.chart-window{overflow-x:auto;-webkit-overflow-scrolling:touch;scroll-behavior:smooth;border:1px solid var(--border);border-radius:13px;padding:10px;background:#f7fbff}
+.chart{display:grid;grid-template-columns:repeat(4,minmax(145px,1fr));gap:9px;min-width:650px}
+.bar{min-height:102px;border:2px solid #c8d8e6;border-radius:11px;background:#fff;padding:8px;position:relative;cursor:pointer;transition:.15s}
+.bar.current{background:var(--yellow);border-color:var(--yellow2);box-shadow:0 0 0 3px rgba(255,201,40,.2),0 0 18px rgba(255,201,40,.55)}
+.bar-number{font-size:11px;color:var(--muted);font-weight:800}.bar input{font-size:24px;text-align:center;border:none;background:transparent;padding:5px}
+.bar input:focus{outline:2px solid var(--blue2);background:#fff;border-radius:7px}
+.conf{font-size:11px;color:var(--muted);text-align:center}
+.badge{display:inline-block;padding:5px 8px;border-radius:999px;background:#e9f5ff;color:var(--blue);font-size:12px;font-weight:800}
+.help{font-size:12px;color:var(--muted);line-height:1.7}.analysis-status{font-weight:800;color:var(--blue)}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid #c8d8e6;border-top-color:var(--blue);border-radius:50%;animation:spin 1s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}.library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.song-item{border:1px solid var(--border);border-radius:12px;padding:11px;background:#fbfdff;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.song-item b{display:block}.song-meta{font-size:12px;color:var(--muted);margin-top:3px}.empty{font-size:13px;color:var(--muted)}
+.footer{text-align:center;color:var(--muted);font-size:12px;padding-top:8px}
+@media print{
+ body{background:#fff}.app{max-width:none;padding:0}.panel{box-shadow:none;break-inside:avoid}
+ header,.panel:not(.print-target),.footer{display:none!important}.print-target{display:block!important;border:none;padding:0}
+ .chart-window{overflow:visible;border:none;padding:0}.chart{min-width:0!important;grid-template-columns:repeat(4,1fr)!important}
+ .bar{min-height:82px}.chart-toolbar,.help{display:none!important}
+}
+@media(max-width:850px){.controls{grid-template-columns:repeat(2,1fr)}.player-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.library{grid-template-columns:1fr}.app{padding:10px 9px 34px}.panel{padding:13px;border-radius:13px}.controls{grid-template-columns:1fr}.transport{grid-template-columns:repeat(3,1fr)}.big-status{grid-template-columns:1fr 1fr}.chart{grid-template-columns:repeat(4,minmax(120px,1fr));min-width:540px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+ <div class="eyebrow">まっつんのAIギターラボ</div>
+ <h1>コード解析・<span>箱譜トレーナー</span></h1>
+ <p class="sub">音源からBPM・キー・コード進行を推定し、12小節の箱譜へ変換。再生位置の追従、速度変更、キー変更、移調後コード表示に対応。</p>
+</header>
+
+<div class="panel">
+ <div class="panel-title">AUDIO & ANALYSIS / 音源と自動解析</div>
+ <div class="player-grid">
+  <div>
+   <div class="field"><label>MP3・WAV・M4Aなどを選択</label><input type="file" id="audioFile" accept="audio/*"></div>
+   <input type="range" id="seek" class="progress" min="0" max="100" value="0" step="0.01">
+   <div class="transport">
+    <button class="btn" id="back5">−5秒</button><button class="btn" id="back01">−0.1秒</button>
+    <button class="btn primary" id="playPause">再生</button>
+    <button class="btn" id="fwd01">＋0.1秒</button><button class="btn" id="fwd5">＋5秒</button>
+   </div>
+  </div>
+  <div>
+   <div class="time" id="timeDisplay">00:00.00</div>
+   <div class="controls" style="grid-template-columns:1fr 1fr;margin-top:10px">
+    <div class="field"><label>速度</label><select id="speed">
+      <option value="0.5">0.50倍</option><option value="0.75">0.75倍</option><option value="1" selected>1.00倍</option><option value="1.25">1.25倍</option><option value="1.5">1.50倍</option>
+    </select></div>
+    <div class="field"><label>キー変更（半音）</label><select id="pitch">
+      <option value="-6">−6</option><option value="-5">−5</option><option value="-4">−4</option><option value="-3">−3</option><option value="-2">−2</option><option value="-1">−1</option>
+      <option value="0" selected>0</option><option value="1">＋1</option><option value="2">＋2</option><option value="3">＋3</option><option value="4">＋4</option><option value="5">＋5</option><option value="6">＋6</option>
+    </select></div>
+   </div>
+   <div class="row" style="margin-top:10px">
+    <button class="btn primary" id="analyzeBtn" disabled>コード解析を開始</button>
+    <button class="btn active" id="followToggle">自動追従ON</button>
+    <button class="btn" id="resetPitch">原曲キーへ戻す</button>
+   </div>
+   <p class="analysis-status" id="analysisStatus">音源を選択してください。</p>
+  </div>
+ </div>
+</div>
+
+<div class="panel">
+ <div class="panel-title">ANALYSIS RESULT / 解析結果</div>
+ <div class="controls">
+  <div class="field"><label>曲名</label><input id="songTitle" type="text"></div>
+  <div class="field"><label>推定原曲キー</label><input id="originalKey" type="text" readonly></div>
+  <div class="field"><label>移調後キー</label><input id="transposedKey" type="text" readonly></div>
+  <div class="field"><label>推定BPM</label><input id="bpm" type="number" min="30" max="240" step="0.1" value="90"></div>
+ </div>
+ <div class="controls" style="margin-top:10px">
+  <div class="field"><label>拍子</label><select id="meter"><option value="4">4/4</option><option value="3">3/4</option><option value="6">6/8</option></select></div>
+  <div class="field"><label>1小節目開始（秒）</label><input id="barStart" type="number" step="0.01" value="0"></div>
+  <div class="field"><label>総小節数</label><input id="barCount" type="number" min="12" max="300" value="48"></div>
+  <div class="field"><label>コード表示</label><select id="chordDisplay"><option value="transposed">移調後コード</option><option value="original">原曲コード</option></select></div>
+ </div>
+ <p class="help">自動解析後にBPM、1小節目、コード名を手動修正できます。ライブ音源やテンションコードでは誤判定が起こるため、修正機能を前提にしています。</p>
+</div>
+
+<div class="panel">
+ <div class="panel-title">NOW PLAYING / 現在位置</div>
+ <div class="big-status">
+  <div class="status-card"><small>現在の小節・コード</small><strong id="currentCode">1｜—</strong></div>
+  <div class="status-card"><small>次のコード</small><strong id="nextCode">—</strong></div>
+ </div>
+</div>
+
+<div class="panel print-target">
+ <div class="panel-title">CHORD CHART / 12小節箱譜</div>
+ <div class="chart-toolbar">
+  <button class="btn" id="prevWindow">前の12小節</button><button class="btn" id="nextWindow">次の12小節</button>
+  <button class="btn" id="jumpCurrent">現在位置へ</button><span class="badge" id="rangeBadge">1〜12小節</span>
+ </div>
+ <div class="chart-window" id="chartWindow"><div class="chart" id="chart"></div></div>
+ <p class="help">現在小節は明るく表示されます。箱を押すとその小節へ移動。コード欄は直接修正できます。</p>
+</div>
+
+<div class="panel">
+ <div class="panel-title">SONG LIBRARY / 複数曲保存</div>
+ <div class="controls">
+  <div class="field"><label>保存名</label><input id="saveName" type="text" placeholder="曲名を入力"></div>
+  <div class="field"><label>音源ファイル名</label><input id="savedAudioName" type="text" readonly placeholder="音源未選択"></div>
+  <div class="field"><label>JSONバックアップ</label><input id="jsonImport" type="file" accept=".json,application/json"></div>
+  <div class="field"><label>保存曲数</label><input id="savedCount" type="text" readonly value="0曲"></div>
+ </div>
+ <div class="row" style="margin-top:10px">
+  <button class="btn primary" id="saveSong">この曲を保存／更新</button>
+  <button class="btn" id="exportAll">全曲JSON書き出し</button>
+  <button class="btn" id="importAll">JSONを読み込む</button>
+  <button class="btn" id="savePng">箱譜をPNG保存</button>
+  <button class="btn" id="printPdf">箱譜を印刷／PDF保存</button>
+ </div>
+ <div class="library" id="songLibrary"></div>
+ <p class="help">音源そのものは保存されません。保存曲を開いた後、同じ音源ファイルをもう一度選択してください。解析結果、手動修正、BPM、キー、移調量、箱譜は保存されます。</p>
+</div>
+
+<div class="footer">AIギターラボ コード解析・箱譜トレーナー</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const NOTE_NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const MAJOR_PROFILE=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
+const MINOR_PROFILE=[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+const CHORD_TEMPLATES=[
+ {s:'',tones:[0,4,7]},{s:'m',tones:[0,3,7]},{s:'7',tones:[0,4,7,10]},
+ {s:'m7',tones:[0,3,7,10]},{s:'maj7',tones:[0,4,7,11]}
+];
+
+let state={
+ file:null,audioBuffer:null,objectUrl:null,player:null,pitchShift:null,
+ playing:false,startCtxTime:0,startOffset:0,currentTime:0,duration:0,
+ playbackRate:1,pitch:0,follow:true,currentBar:1,windowStart:1,
+ originalKey:'',chords:[],confidence:[]
+};
+
+function fmt(sec){const m=Math.floor(sec/60),s=sec-m*60;return String(m).padStart(2,'0')+':'+s.toFixed(2).padStart(5,'0')}
+function transposeRoot(root,n){let i=NOTE_NAMES.indexOf(root);return i<0?root:NOTE_NAMES[(i+n+120)%12]}
+function transposeChord(ch,n){
+ if(!ch||ch==='—')return ch;
+ return ch.split('/').map(part=>{
+   part=part.trim();const m=part.match(/^([A-G](?:#|b)?)(.*)$/);if(!m)return part;
+   let root=m[1].replace('Db','C#').replace('Eb','D#').replace('Gb','F#').replace('Ab','G#').replace('Bb','A#');
+   return transposeRoot(root,n)+m[2];
+ }).join(' / ');
+}
+function displayedChord(i){const c=state.chords[i]||'—';return $('chordDisplay').value==='original'?c:transposeChord(c,state.pitch)}
+function secondsPerBar(){const bpm=Math.max(1,+$('bpm').value||90),m=+$('meter').value;return (60/bpm)*m}
+function barTime(bar){return +$('barStart').value+(bar-1)*secondsPerBar()}
+function calcBar(t){const x=t-(+$('barStart').value||0);return Math.min(state.chords.length||1,Math.max(1,Math.floor(Math.max(0,x)/secondsPerBar())+1))}
+function updateKeys(){
+ $('originalKey').value=state.originalKey||'';
+ if(!state.originalKey){$('transposedKey').value='';return}
+ const m=state.originalKey.match(/^([A-G]#?)(.*)$/);
+ $('transposedKey').value=m?transposeRoot(m[1],state.pitch)+m[2]:state.originalKey;
+}
+function updateNow(){
+ $('currentCode').textContent=`${state.currentBar}｜${displayedChord(state.currentBar-1)}`;
+ $('nextCode').textContent=displayedChord(state.currentBar)||'—';
+}
+function follow(){
+ if(!state.follow)return;
+ if(state.currentBar<state.windowStart||state.currentBar>state.windowStart+11){
+   state.windowStart=Math.floor((state.currentBar-1)/12)*12+1;
+ }
+}
+function renderChart(){
+ const total=Math.max(12,+$('barCount').value||12);
+ while(state.chords.length<total){state.chords.push('—');state.confidence.push(0)}
+ if(state.chords.length>total){state.chords=state.chords.slice(0,total);state.confidence=state.confidence.slice(0,total)}
+ const end=Math.min(total,state.windowStart+11);$('rangeBadge').textContent=`${state.windowStart}〜${end}小節`;
+ const chart=$('chart');chart.innerHTML='';
+ for(let b=state.windowStart;b<=end;b++){
+   const box=document.createElement('div');box.className='bar'+(b===state.currentBar?' current':'');
+   const num=document.createElement('div');num.className='bar-number';num.textContent=`${b}小節`;
+   const inp=document.createElement('input');inp.value=displayedChord(b-1);
+   inp.onclick=e=>e.stopPropagation();
+   inp.onchange=()=>{
+     let v=inp.value.trim()||'—';
+     state.chords[b-1]=$('chordDisplay').value==='original'?v:transposeChord(v,-state.pitch);
+     renderChart();updateNow();
+   };
+   const cf=document.createElement('div');cf.className='conf';cf.textContent=state.confidence[b-1]?`信頼度 ${Math.round(state.confidence[b-1]*100)}%`:'';
+   box.append(num,inp,cf);box.onclick=()=>seekTo(barTime(b));chart.appendChild(box);
+ }
+ updateNow();
+}
+async function buildPlayer(){
+ await Tone.start();
+ if(state.player){state.player.dispose();state.pitchShift.dispose()}
+ state.pitchShift=new Tone.PitchShift({pitch:state.pitch,windowSize:0.08}).toDestination();
+ state.player=new Tone.Player(state.audioBuffer).connect(state.pitchShift);
+ state.player.playbackRate=state.playbackRate;
+}
+function play(){
+ if(!state.player)return;
+ state.player.start(undefined,state.currentTime);
+ state.startCtxTime=Tone.now();state.startOffset=state.currentTime;state.playing=true;$('playPause').textContent='停止';
+}
+function pause(){
+ if(!state.player)return;
+ state.currentTime=getTime();state.player.stop();state.playing=false;$('playPause').textContent='再生';
+}
+function getTime(){
+ if(!state.playing)return state.currentTime;
+ return Math.min(state.duration,state.startOffset+(Tone.now()-state.startCtxTime)*state.playbackRate);
+}
+function seekTo(t){
+ t=Math.max(0,Math.min(state.duration||0,t));const was=state.playing;if(was)pause();state.currentTime=t;if(was)play();updateTransport();
+}
+function updateTransport(){
+ const t=getTime();$('timeDisplay').textContent=fmt(t);$('seek').value=t;
+ const b=calcBar(t);if(b!==state.currentBar){state.currentBar=b;follow();renderChart()}
+ if(state.playing&&t>=state.duration){pause();state.currentTime=0}
+ requestAnimationFrame(updateTransport);
+}
+$('audioFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;state.file=f;$('songTitle').value=f.name.replace(/\.[^.]+$/,'');$('saveName').value=$('songTitle').value;$('savedAudioName').value=f.name;
+ $('analysisStatus').innerHTML='<span class="spinner"></span>音源を読み込んでいます…';
+ const arr=await f.arrayBuffer();const ac=new AudioContext();state.audioBuffer=await ac.decodeAudioData(arr.slice(0));state.duration=state.audioBuffer.duration;
+ $('seek').max=state.duration;await buildPlayer();$('analyzeBtn').disabled=false;$('analysisStatus').textContent='音源を読み込みました。「コード解析を開始」を押してください。';
+};
+$('playPause').onclick=async()=>{await Tone.start();state.playing?pause():play()};
+$('back5').onclick=()=>seekTo(getTime()-5);$('fwd5').onclick=()=>seekTo(getTime()+5);$('back01').onclick=()=>seekTo(getTime()-.1);$('fwd01').onclick=()=>seekTo(getTime()+.1);
+$('seek').oninput=()=>seekTo(+$('seek').value);
+$('speed').onchange=()=>{const was=state.playing;if(was)pause();state.playbackRate=+$('speed').value;if(state.player)state.player.playbackRate=state.playbackRate;if(was)play()};
+$('pitch').onchange=()=>{state.pitch=+$('pitch').value;if(state.pitchShift)state.pitchShift.pitch=state.pitch;updateKeys();renderChart();updateNow()};
+$('resetPitch').onclick=()=>{$('pitch').value='0';$('pitch').dispatchEvent(new Event('change'))};
+$('followToggle').onclick=()=>{state.follow=!state.follow;$('followToggle').textContent=state.follow?'自動追従ON':'自動追従OFF';$('followToggle').classList.toggle('active',state.follow)};
+$('prevWindow').onclick=()=>{state.windowStart=Math.max(1,state.windowStart-12);renderChart()};
+$('nextWindow').onclick=()=>{state.windowStart=Math.min(Math.max(1,state.chords.length-11),state.windowStart+12);renderChart()};
+$('jumpCurrent').onclick=()=>{state.windowStart=Math.floor((state.currentBar-1)/12)*12+1;renderChart()};
+$('chordDisplay').onchange=renderChart;
+['bpm','meter','barStart','barCount'].forEach(id=>$(id).onchange=()=>{state.currentBar=calcBar(getTime());renderChart()});
+
+function hann(n,N){return .5-.5*Math.cos(2*Math.PI*n/(N-1))}
+function goertzel(samples,sr,freq){
+ const w=2*Math.PI*freq/sr,coef=2*Math.cos(w);let s0=0,s1=0,s2=0;
+ for(let i=0;i<samples.length;i++){s0=samples[i]+coef*s1-s2;s2=s1;s1=s0}
+ return s1*s1+s2*s2-coef*s1*s2;
+}
+function chromaForSegment(data,sr,start,end){
+ const len=Math.max(1,end-start),target=4096,step=Math.max(1,Math.floor(len/target));
+ const buf=[];for(let i=start;i<end&&buf.length<target;i+=step)buf.push(data[i]*hann(buf.length,target));
+ while(buf.length<target)buf.push(0);
+ const chroma=Array(12).fill(0);
+ for(let midi=40;midi<=83;midi++){const freq=440*Math.pow(2,(midi-69)/12);chroma[midi%12]+=goertzel(buf,sr,freq)}
+ const sum=chroma.reduce((a,b)=>a+b,0)||1;return chroma.map(x=>x/sum);
+}
+function corr(a,b){const am=a.reduce((x,y)=>x+y,0)/a.length,bm=b.reduce((x,y)=>x+y,0)/b.length;let n=0,da=0,db=0;for(let i=0;i<a.length;i++){const x=a[i]-am,y=b[i]-bm;n+=x*y;da+=x*x;db+=y*y}return n/Math.sqrt((da||1)*(db||1))}
+function rotate(a,n){return a.map((_,i)=>a[(i-n+120)%12])}
+function estimateKey(global){
+ let best={score:-9,name:''};
+ for(let r=0;r<12;r++){for(const [prof,suf] of [[MAJOR_PROFILE,''],[MINOR_PROFILE,'m']]){const sc=corr(global,rotate(prof,r));if(sc>best.score)best={score:sc,name:NOTE_NAMES[r]+suf}}}
+ return best;
+}
+function estimateChord(chroma,keyRoot){
+ let scores=[];
+ for(let r=0;r<12;r++)for(const t of CHORD_TEMPLATES){
+   let inScore=t.tones.reduce((s,x)=>s+chroma[(r+x)%12],0);
+   let outScore=chroma.reduce((s,x,i)=>s+(t.tones.includes((i-r+12)%12)?0:x),0);
+   let score=inScore-.35*outScore;
+   if(r===keyRoot)score+=.03;
+   scores.push({name:NOTE_NAMES[r]+t.s,score});
+ }
+ scores.sort((a,b)=>b.score-a.score);
+ const conf=Math.max(0,Math.min(1,(scores[0].score-scores[1].score)*4+.45));
+ return {name:scores[0].name,conf};
+}
+function estimateBpm(data,sr){
+ const hop=Math.floor(sr*.02),env=[];for(let i=0;i<data.length;i+=hop){let s=0;for(let j=i;j<Math.min(data.length,i+hop);j++)s+=data[j]*data[j];env.push(Math.sqrt(s/Math.max(1,Math.min(hop,data.length-i))))}
+ const diff=env.map((x,i)=>Math.max(0,x-(env[i-1]||x)));let best={bpm:90,score:-1};
+ for(let bpm=55;bpm<=180;bpm++){const lag=Math.round((60/bpm)/.02);let sc=0;for(let i=lag;i<diff.length;i++)sc+=diff[i]*diff[i-lag];if(sc>best.score)best={bpm,score:sc}}
+ return best.bpm;
+}
+$('analyzeBtn').onclick=async()=>{
+ if(!state.audioBuffer)return;
+ $('analyzeBtn').disabled=true;$('analysisStatus').innerHTML='<span class="spinner"></span>コード・キー・BPMを解析しています。曲の長さにより時間がかかります…';
+ await new Promise(r=>setTimeout(r,30));
+ const sr=state.audioBuffer.sampleRate;
+ let data;
+ if(state.audioBuffer.numberOfChannels===1)data=state.audioBuffer.getChannelData(0);
+ else{const a=state.audioBuffer.getChannelData(0),b=state.audioBuffer.getChannelData(1);data=new Float32Array(a.length);for(let i=0;i<a.length;i++)data[i]=(a[i]+b[i])*.5}
+ const maxSamples=Math.min(data.length,sr*300);
+ data=data.subarray(0,maxSamples);
+ const bpm=estimateBpm(data,sr);$('bpm').value=bpm;
+ const spb=secondsPerBar();const count=Math.max(12,Math.ceil(state.duration/spb));$('barCount').value=count;
+ const global=Array(12).fill(0),chromas=[];
+ for(let b=0;b<count;b++){
+   const st=Math.floor((+$('barStart').value+b*spb)*sr),en=Math.min(data.length,Math.floor((+$('barStart').value+(b+1)*spb)*sr));
+   if(st>=data.length){chromas.push(Array(12).fill(0));continue}
+   const c=chromaForSegment(data,sr,st,en);chromas.push(c);for(let i=0;i<12;i++)global[i]+=c[i];
+   if(b%4===0){$('analysisStatus').innerHTML=`<span class="spinner"></span>${b+1}/${count}小節を解析中…`;await new Promise(r=>setTimeout(r,0))}
+ }
+ const key=estimateKey(global);state.originalKey=key.name;updateKeys();
+ const keyRoot=NOTE_NAMES.indexOf(key.name.replace('m',''));
+ state.chords=[];state.confidence=[];
+ for(const c of chromas){const x=estimateChord(c,keyRoot);state.chords.push(x.name);state.confidence.push(x.conf)}
+ state.currentBar=1;state.windowStart=1;renderChart();updateNow();
+ $('analysisStatus').textContent=`解析完了：推定キー ${state.originalKey}／推定BPM ${bpm}。誤判定は箱譜上で修正してください。`;
+ $('analyzeBtn').disabled=false;
+};
+const STORE='ai-guitar-chord-analyzer-library-v3';
+let pendingImport=null;
+
+function getLibrary(){
+ try{
+   const x=JSON.parse(localStorage.getItem(STORE)||'{}');
+   return x&&typeof x==='object'&&!Array.isArray(x)?x:{};
+ }catch(e){return {}}
+}
+function setLibrary(lib){localStorage.setItem(STORE,JSON.stringify(lib))}
+function safeFileName(s){return (s||'chord-chart').replace(/[\\/:*?"<>|]/g,'_').trim()||'chord-chart'}
+function currentSongData(name){
+ return {
+   version:3,
+   id:name,
+   title:$('songTitle').value||name,
+   saveName:name,
+   audioFileName:$('savedAudioName').value||'',
+   key:state.originalKey,
+   bpm:$('bpm').value,
+   meter:$('meter').value,
+   barStart:$('barStart').value,
+   count:$('barCount').value,
+   chords:[...state.chords],
+   confidence:[...state.confidence],
+   pitch:state.pitch,
+   chordDisplay:$('chordDisplay').value,
+   savedAt:new Date().toISOString()
+ };
+}
+function applySongData(d){
+ $('songTitle').value=d.title||d.saveName||'';
+ $('saveName').value=d.saveName||d.title||'';
+ $('savedAudioName').value=d.audioFileName||'音源を再選択してください';
+ state.originalKey=d.key||'';
+ $('bpm').value=d.bpm||90;
+ $('meter').value=d.meter||4;
+ $('barStart').value=d.barStart||0;
+ $('barCount').value=d.count||48;
+ state.chords=Array.isArray(d.chords)?d.chords:[];
+ state.confidence=Array.isArray(d.confidence)?d.confidence:[];
+ state.pitch=Number(d.pitch)||0;
+ $('pitch').value=state.pitch;
+ $('chordDisplay').value=d.chordDisplay||'transposed';
+ state.currentBar=1;state.windowStart=1;state.currentTime=0;
+ updateKeys();renderChart();updateNow();
+ $('analysisStatus').textContent='保存した箱譜を読み込みました。再生する場合は対応する音源ファイルを選び直してください。';
+}
+function renderLibrary(){
+ const lib=getLibrary(),items=Object.values(lib).sort((a,b)=>(b.savedAt||'').localeCompare(a.savedAt||''));
+ $('savedCount').value=`${items.length}曲`;
+ const el=$('songLibrary');el.innerHTML='';
+ if(!items.length){el.innerHTML='<div class="empty">保存曲はありません。</div>';return}
+ items.forEach(d=>{
+   const item=document.createElement('div');item.className='song-item';
+   const info=document.createElement('div');
+   const date=d.savedAt?new Date(d.savedAt).toLocaleString('ja-JP'):'';
+   info.innerHTML=`<b>${escapeHtml(d.saveName||d.title||'名称未設定')}</b><div class="song-meta">キー ${escapeHtml(d.key||'—')}／BPM ${escapeHtml(String(d.bpm||'—'))}／${Number(d.count||0)}小節<br>${escapeHtml(d.audioFileName||'音源未登録')} ${date?'／'+escapeHtml(date):''}</div>`;
+   const buttons=document.createElement('div');buttons.className='row';
+   const load=document.createElement('button');load.className='btn';load.textContent='開く';load.onclick=()=>applySongData(d);
+   const del=document.createElement('button');del.className='btn danger';del.textContent='削除';del.onclick=()=>{
+     if(!confirm(`「${d.saveName||d.title}」を削除しますか？`))return;
+     const x=getLibrary();delete x[d.id||d.saveName||d.title];setLibrary(x);renderLibrary();
+   };
+   buttons.append(load,del);item.append(info,buttons);el.appendChild(item);
+ });
+}
+function escapeHtml(s){const d=document.createElement('div');d.textContent=s??'';return d.innerHTML}
+
+$('saveSong').onclick=()=>{
+ const name=($('saveName').value||$('songTitle').value).trim();
+ if(!name)return alert('保存名または曲名を入力してください。');
+ $('saveName').value=name;
+ const lib=getLibrary();lib[name]=currentSongData(name);setLibrary(lib);renderLibrary();
+ alert(`「${name}」を保存しました。`);
+};
+
+$('exportAll').onclick=()=>{
+ const lib=getLibrary();
+ if(!Object.keys(lib).length)return alert('保存曲がありません。');
+ const blob=new Blob([JSON.stringify({app:'AIギターラボ コード解析・箱譜トレーナー',version:3,exportedAt:new Date().toISOString(),songs:lib},null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+ a.download=`AIギターラボ_箱譜バックアップ_${new Date().toISOString().slice(0,10)}.json`;
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+
+$('jsonImport').onchange=async e=>{
+ const f=e.target.files[0];if(!f){pendingImport=null;return}
+ try{
+   const x=JSON.parse(await f.text());
+   pendingImport=x.songs||x;
+   if(!pendingImport||typeof pendingImport!=='object'||Array.isArray(pendingImport))throw new Error();
+   alert('JSONを確認しました。「JSONを読み込む」を押してください。');
+ }catch(err){pendingImport=null;alert('有効なバックアップJSONではありません。')}
+};
+$('importAll').onclick=()=>{
+ if(!pendingImport)return alert('先にJSONファイルを選択してください。');
+ const current=getLibrary();
+ const count=Object.keys(pendingImport).length;
+ if(!confirm(`${count}曲を読み込みます。同名曲は上書きされます。よろしいですか？`))return;
+ setLibrary({...current,...pendingImport});pendingImport=null;$('jsonImport').value='';renderLibrary();alert('読み込みました。');
+};
+
+$('printPdf').onclick=()=>window.print();
+
+$('savePng').onclick=()=>{
+ const start=state.windowStart,end=Math.min(state.chords.length,start+11);
+ const W=1200,H=920,margin=50,cols=4,rows=3,gap=14;
+ const boxW=(W-margin*2-gap*(cols-1))/cols,boxH=190;
+ const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+ const c=canvas.getContext('2d');c.fillStyle='#ffffff';c.fillRect(0,0,W,H);
+ c.fillStyle='#102840';c.font='bold 40px sans-serif';c.fillText($('songTitle').value||$('saveName').value||'コード箱譜',margin,60);
+ c.font='24px sans-serif';c.fillStyle='#5f7892';
+ c.fillText(`原曲キー：${state.originalKey||'—'}　移調：${state.pitch>=0?'+':''}${state.pitch}　BPM：${$('bpm').value}　${start}〜${end}小節`,margin,100);
+ for(let i=0;i<12&&start+i<=end;i++){
+   const bar=start+i,row=Math.floor(i/cols),col=i%cols,x=margin+col*(boxW+gap),y=135+row*(boxH+gap);
+   c.fillStyle=bar===state.currentBar?'#fff1a8':'#f8fbff';c.strokeStyle=bar===state.currentBar?'#ffc928':'#bfd3e5';c.lineWidth=4;
+   c.beginPath();c.roundRect(x,y,boxW,boxH,14);c.fill();c.stroke();
+   c.fillStyle='#617990';c.font='bold 20px sans-serif';c.fillText(`${bar}小節`,x+16,y+30);
+   c.fillStyle='#102840';c.font='bold 42px sans-serif';c.textAlign='center';
+   c.fillText(displayedChord(bar-1),x+boxW/2,y+112);c.textAlign='left';
+   const cf=state.confidence[bar-1];if(cf){c.fillStyle='#617990';c.font='17px sans-serif';c.textAlign='center';c.fillText(`信頼度 ${Math.round(cf*100)}%`,x+boxW/2,y+158);c.textAlign='left'}
+ }
+ const a=document.createElement('a');a.href=canvas.toDataURL('image/png');
+ a.download=`${safeFileName($('saveName').value||$('songTitle').value)}_${start}-${end}小節.png`;a.click();
+};
+
+state.chords=Array(48).fill('—');state.confidence=Array(48).fill(0);
+renderChart();updateNow();renderLibrary();updateTransport();
+</script>
+</body>
+</html>
